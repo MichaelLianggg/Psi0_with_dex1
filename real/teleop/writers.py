@@ -90,6 +90,12 @@ class IKDataWriter:
         vyaw,
         dyaw,
         target_yaw,
+        left_hand_cmd=None,
+        right_hand_cmd=None,
+        left_hand_closed=None,
+        right_hand_closed=None,
+        left_hand_signal=None,
+        right_hand_signal=None,
     ):
         entry = {
             "right_angles": right_angles.tolist(),
@@ -108,6 +114,12 @@ class IKDataWriter:
             "torso_vyaw": vyaw,
             "torso_dyaw": dyaw,
             "target_yaw": target_yaw,
+            "left_hand_cmd": left_hand_cmd,
+            "right_hand_cmd": right_hand_cmd,
+            "left_hand_closed": left_hand_closed,
+            "right_hand_closed": right_hand_closed,
+            "left_hand_signal": left_hand_signal,
+            "right_hand_signal": right_hand_signal,
         }
         self.async_writer.write(json.dumps(entry))
 

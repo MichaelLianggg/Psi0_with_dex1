@@ -1,4 +1,4 @@
-name: psi_deploy
+name: psi_deploy_1
 channels:
   - conda-forge
   - nodefaults

@@ -11,7 +11,9 @@ export LD_LIBRARY_PATH=/home/wenjing/miniconda3/envs/psi_deploy/lib:$LD_LIBRARY_
 
 export CYCLONEDDS_URI="<CycloneDDS><Domain><General><NetworkInterfaceAddress>192.168.123.222</NetworkInterfaceAddress></General></Domain></CycloneDDS>"
 
+export LD_LIBRARY_PATH="$CONDA_PREFIX/lib:${LD_LIBRARY_PATH}"
 python main.py --robot g1
+
 
 Put AVP and ENTER VR, then Press S on Terminal
 ========================================================
@@ -27,3 +29,12 @@ Run this : sudo kill -9 $(sudo fuser /dev/video* 2>/dev/null | awk '{print $1}')
 
 Then run it again.
 
+conda activate psi_deploy
+cd ~/praveenarvind/Psi0/real/teleop
+
+export LD_LIBRARY_PATH="$CONDA_PREFIX/lib:${LD_LIBRARY_PATH}"
+python main.py --robot g1
+
+
+dex1:
+sudo ./dex1_1_service

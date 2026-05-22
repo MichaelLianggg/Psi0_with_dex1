@@ -369,7 +369,7 @@ class Dex1_1_Controller:
       - rt/dex1/right/cmd, rt/dex1/right/state
     """
 
-    def __init__(self, open_q=0.0, close_q=5.5, kp=5.0, kd=0.05):
+    def __init__(self, open_q=0.0, close_q=5.5, kp=0.5, kd=0.05):
         print("Initialize Dex1_1_Controller...")
         self.open_q = float(open_q)
         self.close_q = float(close_q)
