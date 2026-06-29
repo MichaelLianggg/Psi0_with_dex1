@@ -3,13 +3,10 @@ import sys
 import time
 
 import casadi
-import meshcat.geometry as mg
 import numpy as np
 import pinocchio as pin
 from pinocchio import casadi as cpin
 from pinocchio.robot_wrapper import RobotWrapper
-from pinocchio.visualize import MeshcatVisualizer
-import torch
 
 from robot_control.multi_target_ik import PinkIKSolver
 
@@ -17,17 +14,28 @@ parent2_dir = os.path.dirname(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 )
 sys.path.append(parent2_dir)
+repo_root = os.path.dirname(parent2_dir)
+sys.path.append(repo_root)
 
 from teleop.utils.weighted_moving_filter import WeightedMovingFilter
+from psi0_locomotion_bundle.deploy.config import Config as LocomotionConfig
+from psi0_locomotion_bundle.deploy.helpers.policy_unified import LocoManipLowLevelPolicy
 
 
 class G1_29_BodyIK:
     def __init__(self, Unit_Test=False, Visualization=False):
-        self.device = "cuda"
-        self.policy_pth = './amo_jit.pt'
-        self.policy_jit = torch.jit.load(self.policy_pth, map_location=self.device)
-
-        self.action_scale = 0.25
+        locomotion_config_path = os.path.join(
+            repo_root,
+            "psi0_locomotion_bundle",
+            "deploy",
+            "configs",
+            "g1_loco_manip_gait.yaml",
+        )
+        self.locomotion_config = LocomotionConfig(locomotion_config_path)
+        self.locomotion_policy = LocoManipLowLevelPolicy(self.locomotion_config)
+        self._locomotion_state = None
+        self._transition_start = None
+        self._transition_step = 0
 
         self.default_dof_pos = np.array([
                 -0.1, 0.0, 0.0, 0.3, -0.2, 0.0,
@@ -229,6 +237,9 @@ class G1_29_BodyIK:
         self.vis = None
 
         if self.Visualization:
+            import meshcat.geometry as mg
+            from pinocchio.visualize import MeshcatVisualizer
+
             # Initialize the Meshcat visualizer for visualization
             self.vis = MeshcatVisualizer(
                 self.reduced_robot.model,
@@ -410,16 +421,61 @@ class G1_29_BodyIK:
         return h_new, rpy_new
     
 
-    def solve_whole_body_ik(self, left_wrist, right_wrist, current_lr_arm_q, current_lr_arm_dq, observation, extra_hist, is_teleop=True):
-        
-        obs_tensor = torch.from_numpy(observation).float().unsqueeze(0).to(self.device)
-        with torch.no_grad():
-            extra_hist = torch.tensor(np.array(extra_hist).flatten().copy(), dtype=torch.float).view(1, -1).to(self.device)
-            raw_action = self.policy_jit(obs_tensor, extra_hist).cpu().numpy().squeeze()
-        raw_action = np.clip(raw_action, -40., 40.)
-        scaled_actions = raw_action * self.action_scale
+    @staticmethod
+    def _gravity_orientation(quaternion):
+        """Project world gravity into the body frame for a wxyz quaternion."""
+        qw, qx, qy, qz = np.asarray(quaternion, dtype=np.float32)
+        return np.array([
+            2.0 * (-qz * qx + qw * qy),
+            -2.0 * (qz * qy + qw * qx),
+            1.0 - 2.0 * (qw * qw + qz * qz),
+        ], dtype=np.float32)
 
-        pd_target = np.concatenate([scaled_actions, np.zeros(14)]) + self.default_dof_pos
+    def update_locomotion_state(self, qj, dqj, quaternion, omega, vx, vy, dyaw, standing):
+        command_ranges = self.locomotion_config.command_ranges
+        loco_cmd = np.array([
+            np.clip(vx, *command_ranges["vx"]),
+            np.clip(vy, *command_ranges["vy"]),
+            np.clip(dyaw, *command_ranges["dyaw"]),
+            0.0 if standing else 1.0,
+            0.0,
+            0.0,
+            0.0,
+        ], dtype=np.float32)
+        self._locomotion_state = (
+            loco_cmd,
+            self._gravity_orientation(quaternion),
+            np.asarray(omega, dtype=np.float32),
+            np.asarray(qj, dtype=np.float32),
+            np.asarray(dqj, dtype=np.float32),
+        )
+
+    def reset_locomotion(self):
+        self.locomotion_policy.reset()
+        self._transition_start = None
+        self._transition_step = 0
+
+    def solve_whole_body_ik(self, left_wrist, right_wrist, current_lr_arm_q, current_lr_arm_dq, observation=None, extra_hist=None, is_teleop=True):
+        if self._locomotion_state is None:
+            raise RuntimeError("Locomotion state must be updated before policy inference.")
+
+        loco_cmd, gravity_orientation, omega, qj, dqj = self._locomotion_state
+        _, raw_action, lower_target = self.locomotion_policy.inference(
+            loco_cmd,
+            gravity_orientation,
+            omega,
+            qj[self.locomotion_config.dof_idx],
+            dqj[self.locomotion_config.dof_idx],
+        )
+        if self._transition_start is None:
+            self._transition_start = qj[self.locomotion_config.action_idx].copy()
+        transition_steps = max(1, int(self.locomotion_config.transition_time))
+        alpha = min(1.0, (self._transition_step + 1) / transition_steps)
+        lower_target = (1.0 - alpha) * self._transition_start + alpha * lower_target
+        self._transition_step += 1
+
+        pd_target = self.default_dof_pos.copy()
+        pd_target[self.locomotion_config.action_idx] = lower_target
 
         if is_teleop:
             # upper body ik

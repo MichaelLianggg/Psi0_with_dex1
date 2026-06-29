@@ -11,6 +11,8 @@ if __name__ == "__main__":
     )
     parser.add_argument("--debug", action="store_true", help="Enable debug logging")
     parser.add_argument("--robot", default="g1", help="Use g1 controllers")
+    parser.add_argument("--simulation", action="store_true", help="Run the main control stack against MuJoCo.")
+    parser.add_argument("--sim-headless", action="store_true", help="Run MuJoCo without its viewer.")
     parser.add_argument(
         "--hand-type",
         default="dex1",
@@ -64,6 +66,8 @@ if __name__ == "__main__":
         dex1_debug=args.dex1_debug,
         avp_locomotion=args.avp_locomotion,
         reset_avp_calibration_on_start=args.reset_avp_calibration_on_start,
+        simulation=args.simulation,
+        sim_headless=args.sim_headless,
     )
     manager.start_processes()
     # TODO: run in two separate terminals for debuggnig

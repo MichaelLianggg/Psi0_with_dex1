@@ -11,7 +11,6 @@ from typing import Any, Dict, Optional, Tuple
 
 import cv2
 import numpy as np
-import zmq
 
 from utils.logger import logger
 from vr import VuerTeleop
@@ -116,13 +115,19 @@ class RobotDataWorker:
         self.kill_event = shared_data["kill_event"]
         self.session_start_event = shared_data["session_start_event"]
         self.end_event = shared_data["end_event"]  # TODO: redundent
+        self.simulation = bool(shared_data.get("simulation", False))
         # self.h1_lock = Lock()
-        self.context = zmq.Context()
-        self.socket = self.context.socket(zmq.REQ)
-        if robot == "h1":
-            self.socket.connect("tcp://192.168.123.162:5556")
-        else:
-            self.socket.connect("tcp://192.168.123.164:5556")
+        self.context = None
+        self.socket = None
+        if not self.simulation:
+            import zmq
+
+            self.context = zmq.Context()
+            self.socket = self.context.socket(zmq.REQ)
+            if robot == "h1":
+                self.socket.connect("tcp://192.168.123.162:5556")
+            else:
+                self.socket.connect("tcp://192.168.123.164:5556")
 
         self.robot_shm_array = robot_shm_array
         self.teleop_shm_array = teleop_shm_array
@@ -219,6 +224,14 @@ class RobotDataWorker:
         time.sleep(next_capture_time - time_curr)
 
     def _recv_zmq_frame(self) -> Tuple[Any, Any, Any]:
+        if self.simulation:
+            rgb = np.zeros((480, 640, 3), dtype=np.uint8)
+            ok_rgb, rgb_encoded = cv2.imencode(".jpg", rgb)
+            ok_ir, ir_encoded = cv2.imencode(".jpg", rgb)
+            if not ok_rgb or not ok_ir:
+                raise RuntimeError("Failed to create simulation camera frames.")
+            return rgb_encoded, ir_encoded, np.zeros((480, 640), dtype=np.uint16)
+
         logger.debug("worker: start sending request")
         self.socket.send(b"get_frame")
 
@@ -370,8 +383,10 @@ class RobotDataWorker:
                 self.async_image_writer.close()
                 self.async_image_writer = AsyncImageWriter()
         finally:
-            self.socket.close()
-            self.context.term()
+            if self.socket is not None:
+                self.socket.close()
+            if self.context is not None:
+                self.context.term()
 
             self.teleop_kill_event.set()
             self.teleop_proc.join()

@@ -13,7 +13,6 @@ from robot_control.hand_retargeting import HandRetargeting, HandType
 from TeleVision import OpenTeleVision
 
 import threading
-import zmq
 
 current_dir = os.path.dirname(os.path.abspath(__file__))
 parent_dir = os.path.dirname(current_dir)

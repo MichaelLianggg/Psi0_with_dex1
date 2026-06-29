@@ -11,10 +11,7 @@ import mujoco
 import numpy as np
 import torch
 from merger import DataMerger
-from robot_control.robot_body import G1_29_BodyController
 from robot_control.robot_body_ik import G1_29_BodyIK
-from robot_control.robot_hand_inspire import Inspire_Controller
-from robot_control.robot_hand_unitree import Dex1_1_Controller, Dex3_1_Controller
 from utils.logger import logger
 from writers import IKDataWriter
 from robot_control.compute_tau import GetTauer
@@ -28,7 +25,7 @@ sys.path.append(parent_dir)
 
 from constants import *
 
-CONTROL_DELAY = 1.0 / 60
+CONTROL_DELAY = 0.02
 
 
 def quatToEuler(quat):
@@ -75,6 +72,7 @@ class RobotTaskmaster:
         self.dex1_fist_polarity = shared_data.get("dex1_fist_polarity", "high_is_fist")
         self.dex1_debug = bool(shared_data.get("dex1_debug", False))
         self.avp_locomotion_enabled = bool(shared_data.get("avp_locomotion", False))
+        self.simulation = bool(shared_data.get("simulation", False))
         self.reset_avp_calibration_on_start = bool(
             shared_data.get("reset_avp_calibration_on_start", False)
         )
@@ -210,10 +208,20 @@ class RobotTaskmaster:
         try:
             if robot == "g1":
                 logger.info("Using g1 controllers")
-                self.body_ctrl = G1_29_BodyController()
-                print("body_ctrl ok!")
                 self.body_ik = G1_29_BodyIK(Visualization=False)
                 print("body_ik ok!")
+                if self.simulation:
+                    from robot_control.mujoco_sim import MujocoBodyController, MujocoHandController
+
+                    self.body_ctrl = MujocoBodyController(
+                        self.body_ik.locomotion_config,
+                        headless=bool(shared_data.get("sim_headless", False)),
+                    )
+                else:
+                    from robot_control.robot_body import G1_29_BodyController
+
+                    self.body_ctrl = G1_29_BodyController()
+                print("body_ctrl ok!")
                 self.dual_hand_data_lock = Lock()
                 dual_hand_state_array = Array(
                     "d", 14, lock=False
@@ -228,12 +236,18 @@ class RobotTaskmaster:
                     (14,), dtype=np.float64, buffer=self.hand_shm.buf
                 )
 
-                if self.hand_type == "dex1":
+                if self.simulation:
+                    self.hand_ctrl = MujocoHandController()
+                elif self.hand_type == "dex1":
+                    from robot_control.robot_hand_unitree import Dex1_1_Controller
+
                     self.hand_ctrl = Dex1_1_Controller(
                         open_q=self.dex1_open_q,
                         close_q=self.dex1_close_q,
                     )
                 else:
+                    from robot_control.robot_hand_unitree import Dex3_1_Controller
+
                     self.hand_ctrl = Dex3_1_Controller(
                         self.hand_shm_array,
                         self.dual_hand_data_lock,
@@ -621,6 +635,17 @@ class RobotTaskmaster:
 
         self.observation = np.concatenate((obs_prop, obs_demo, obs_priv, obs_hist))
         self.extra_hist = self.extra_history_buf
+
+        self.body_ik.update_locomotion_state(
+            qj=self.motorstate,
+            dqj=self.velstate,
+            quaternion=self.quat,
+            omega=self.ang_vel,
+            vx=self.vx,
+            vy=self.vy,
+            dyaw=self.vyaw,
+            standing=self._in_place_stand_flag,
+        )
 
         # In get_ik_observation(), replace the gait cycle block at the bottom:
 

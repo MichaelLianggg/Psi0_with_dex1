@@ -1,0 +1,32 @@
+name: psi_sim
+channels:
+  - conda-forge
+  - pytorch
+dependencies:
+  - python=3.10
+  - pip
+  - numpy<2
+  - scipy
+  - pyyaml
+  - casadi
+  - pinocchio
+  - nlopt
+  - lxml
+  - trimesh
+  - networkx
+  - anytree
+  - opencv
+  - pytorch
+  - six
+  - pip:
+      - mujoco
+      - onnxruntime
+      - pytransform3d
+      - pin-pink
+      - qpsolvers
+      - quadprog
+      - "vuer[all]>=0.0.68"
+      - aiohttp-cors
+      - aiortc
+      - av
+      - params-proto

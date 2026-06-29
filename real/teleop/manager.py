@@ -39,6 +39,8 @@ class TeleopManager:
         dex1_debug=False,
         avp_locomotion=False,
         reset_avp_calibration_on_start=False,
+        simulation=False,
+        sim_headless=False,
     ):
         self.task_name = task_name
         logger.info(f"#### (Task: {self.task_name}):")
@@ -67,6 +69,8 @@ class TeleopManager:
         self.shared_dict["reset_avp_calibration_on_start"] = bool(
             reset_avp_calibration_on_start
         )
+        self.shared_dict["simulation"] = bool(simulation)
+        self.shared_dict["sim_headless"] = bool(sim_headless)
         self.progress_tracker = ProgressTracker()
 
         if robot == "h1":

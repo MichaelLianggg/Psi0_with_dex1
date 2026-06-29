@@ -1,13 +1,7 @@
 import os
 import sys
-import time
-import json
-
-import casadi
-import meshcat.geometry as mg
 import numpy as np
 import pinocchio as pin
-from pinocchio import casadi as cpin
 
 
 parent2_dir = os.path.dirname(
